@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cognition Architecture | Bio vs ANN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Include Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@100;300;400;700&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        black: '#030303',
+                        dark: '#0a0a0a',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #030303;
+            color: #f3f4f6;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            overflow: hidden; 
+        }
+
+        .grain:after {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0.04;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .control-panel {
+            background: rgba(10, 10, 10, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        button {
+            transition: all 0.2s ease;
+        }
+        
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* Data Stream Typography */
+        .data-stream {
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+        }
+        
+        /* Custom scrollbar for data outputs */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body class="grain h-screen w-screen flex flex-col md:flex-row relative">
+
+    <!-- Top Overlay Labels (Absolute) -->
+    <div class="absolute top-6 left-6 z-20 pointer-events-none">
+        <h2 class="font-display text-2xl font-medium tracking-tight text-white">01. Organic Cortex (3D)</h2>
+        <div class="font-mono text-xs text-white/40 tracking-widest uppercase mt-1">Stochastic / Spatial Routing</div>
+        <div class="font-mono text-[10px] text-cyan-400/60 mt-2" id="bioStatus">STATUS: IDLE</div>
+    </div>
+
+    <div class="absolute top-6 right-6 z-20 pointer-events-none text-right hidden md:block">
+        <h2 class="font-display text-2xl font-medium tracking-tight text-white">02. Deep Feedforward</h2>
+        <div class="font-mono text-xs text-white/40 tracking-widest uppercase mt-1">Synchronous / Layered Propagation</div>
+        <div class="font-mono text-[10px] text-white/60 mt-2" id="annStatus">STATUS: IDLE</div>
+    </div>
+
+    <!-- Data Stream Overlays -->
+    <div class="absolute bottom-6 left-6 w-64 h-48 z-20 pointer-events-none flex flex-col justify-end">
+        <div class="font-mono text-[10px] text-white/50 mb-2 border-b border-white/20 pb-1">SENSORY INPUT STREAM</div>
+        <div id="bioInputData" class="data-stream opacity-50 transition-opacity duration-300">
+            <!-- Will be replaced by visual grid -->
+            <div class="font-mono text-[10px] text-cyan-200/80">AWAITING STIMULUS...</div>
+        </div>
+        <div class="font-mono text-[10px] text-white/50 mt-4 mb-2 border-b border-white/20 pb-1">COGNITIVE OUTPUT</div>
+        <div id="bioOutputData" class="font-mono text-xs text-cyan-400 font-bold opacity-0 transition-opacity duration-500">
+            [ IDLE ]
+        </div>
+    </div>
+
+    <!-- Add Biological Stage Tracker Overlay -->
+    <div class="absolute top-1/3 left-6 z-20 pointer-events-none">
+        <div id="bioStageOverlay" class="font-mono text-[11px] text-cyan-300 tracking-widest uppercase border-l-2 border-cyan-400 pl-3 opacity-0 transition-opacity duration-200">
+            STAGE INFO
+        </div>
+    </div>
+
+    <div class="absolute bottom-6 right-6 w-64 h-48 z-20 pointer-events-none flex flex-col justify-end text-right hidden md:flex">
+        <div class="font-mono text-[10px] text-white/50 mb-2 border-b border-white/20 pb-1 text-right">PIXEL INPUT [1x64]</div>
+        <div id="annInputData" class="data-stream opacity-50 transition-opacity duration-300 flex justify-end">
+             <!-- Will be replaced by visual tensor -->
+             <div class="font-mono text-[10px] text-white/80">AWAITING IMAGE DATA...</div>
+        </div>
+        <div class="font-mono text-[10px] text-white/50 mt-4 mb-2 border-b border-white/20 pb-1 text-right">FINAL PREDICTION</div>
+        <div id="annOutputData" class="font-mono text-[10px] text-white space-y-1 opacity-0 transition-opacity duration-500 flex flex-col items-end">
+            <div>OBJ_A: <span class="text-white/30">00.0%</span></div>
+            <div>OBJ_B: <span class="text-white/30">00.0%</span></div>
+            <div>OBJ_C: <span class="text-white/30">00.0%</span></div>
+        </div>
+    </div>
+
+    <!-- Add ANN Stage Tracker Overlay -->
+    <div class="absolute top-1/3 right-6 z-20 pointer-events-none text-right hidden md:block">
+        <div id="annStageOverlay" class="font-mono text-[11px] text-white tracking-widest uppercase border-r-2 border-white pr-3 opacity-0 transition-opacity duration-200">
+            LAYER INFO
+        </div>
+    </div>
+
+    <!-- Biological Canvas Container (Left - Now Three.js) -->
+    <div id="bioCanvasContainer" class="flex-1 relative border-b md:border-b-0 md:border-r border-white/10 overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#050b14] to-black">
+        <!-- ThreeJS Injected Here -->
+    </div>
+
+    <!-- ANN Canvas Container (Right - Vanilla 2D) -->
+    <div class="flex-1 relative overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#111] to-black">
+        <div class="absolute top-6 right-6 z-20 pointer-events-none text-right md:hidden">
+            <h2 class="font-display text-lg font-medium tracking-tight text-white">02. ANN</h2>
+            <div class="font-mono text-[10px] text-white/60 mt-1" id="annStatusMobile">IDLE</div>
+        </div>
+        <canvas id="annCanvas"></canvas>
+    </div>
+
+    <!-- Central Interactive Trigger -->
+    <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center">
+        <div class="control-panel p-2 rounded-full shadow-2xl">
+            <button id="triggerBtn" class="bg-white text-black font-mono text-sm tracking-widest uppercase px-8 py-4 rounded-full hover:bg-gray-200 flex items-center gap-3 relative overflow-hidden group">
+                <div class="w-2 h-2 bg-black rounded-full animate-pulse" id="btnIndicator"></div>
+                <span id="btnText">Show "Apple" Image</span>
+                <div class="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
+            </button>
+        </div>
+        <div class="font-mono text-[10px] text-white/30 tracking-[0.2em] mt-4 uppercase text-center w-64">
+            Task: Image Recognition<br>
+            Target: Red Apple
+        </div>
+    </div>
+
+    <!-- Visualization Scripts -->
+    <script>
+        const random = (min, max) => Math.random() * (max - min) + min;
+
+        // Shared states
+        let isProcessing = false;
+
+        // Shared Apple Pixel Map (8x8)
+        const applePixels = [
+            0,0,0,1,0,0,0,0,
+            0,0,1,0,0,0,0,0,
+            0,1,1,1,1,1,0,0,
+            1,1,1,1,1,1,1,0,
+            1,1,1,1,1,1,1,0,
+            1,1,1,1,1,1,1,0,
+            0,1,1,1,1,1,0,0,
+            0,0,1,1,1,0,0,0
+        ];
+
+        // --- Simulated Data Generators (Replaced with visual grids) ---
+        function generateInputMatrix() {
+            let html = '<div class="grid grid-cols-8 gap-[1px] w-[56px] h-[56px]">';
+            for(let i=0; i<64; i++) {
+                if(applePixels[i] === 1) {
+                    html += '<div class="bg-red-500/80 shadow-[0_0_8px_rgba(239,68,68,0.6)]"></div>';
+                } else {
+                    html += '<div class="bg-white/5"></div>';
+                }
+            }
+            return html + '</div>';
+        }
+
+        function generateTensorArray() {
+            // Visualize as a flattened 1D array of blocks mimicking tensor structure
+            let html = '<div class="flex flex-wrap gap-[1px] w-[140px] h-[36px] overflow-hidden justify-end">';
+            for(let i=0; i<64; i++) {
+                if(applePixels[i] === 1) {
+                    // Normalize white values for ANN visualization
+                    html += `<div class="w-[3px] h-[10px] bg-white opacity-${Math.floor(random(70,100))}"></div>`;
+                } else {
+                    html += `<div class="w-[3px] h-[10px] bg-white/10"></div>`;
+                }
+            }
+            return html + '</div>';
+        }
+
+        // --- Biological 3D Engine (Three.js) ---
+        const bioEngine3D = (() => {
+            const container = document.getElementById('bioCanvasContainer');
+
+            // Three.js Setup
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.z = 40;
+            camera.position.y = 10;
+            camera.lookAt(0, 0, 0);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Generate Brain Shape (Two Hemispheres)
+            const particleCount = 2000;
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const colors = new Float32Array(particleCount * 3);
+            const sizes = new Float32Array(particleCount);
+            const baseActivations = new Float32Array(particleCount);
+
+            const colorBase = new THREE.Color(0x1a4a6e); // Dim blue
+            const colorActive = new THREE.Color(0x00ffff); // Cyan
+
+            let i = 0;
+            while(i < particleCount) {
+                // Generate points in a brain-like volume (two squished spheres)
+                let x = random(-12, 12);
+                let y = random(-8, 8);
+                let z = random(-15, 15);
+
+                // Ellipsoid boundary equation
+                if ((x*x)/144 + (y*y)/64 + (z*z)/225 < 1) {
+                    // Create the longitudinal fissure (gap between hemispheres)
+                    if (Math.abs(x) > 0.8) {
+                        positions[i * 3] = x;
+                        positions[i * 3 + 1] = y;
+                        positions[i * 3 + 2] = z;
+
+                        colorBase.toArray(colors, i * 3);
+                        sizes[i] = random(0.5, 1.5);
+                        baseActivations[i] = 0; // 0 to 1
+                        i++;
+                    }
+                }
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('customColor', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('activation', new THREE.BufferAttribute(baseActivations, 1));
+
+            // Custom Shader Material for glowing particles
+            const particleMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    time: { value: 0 },
+                    wavePosition: { value: -20 }, // Starts from back/front
+                    waveActive: { value: 0.0 }
+                },
+                vertexShader: `
+                    attribute vec3 customColor;
+                    attribute float size;
+                    attribute float activation;
+                    varying vec3 vColor;
+                    uniform float time;
+                    uniform float wavePosition;
+                    uniform float waveActive;
+                    
+                    void main() {
+                        vColor = customColor;
+                        
+                        // Calculate distance to wave
+                        float distToWave = abs(position.z - wavePosition);
+                        float waveIntensity = max(0.0, 1.0 - (distToWave / 5.0)) * waveActive;
+                        
+                        // Mix color based on wave
+                        vec3 activeColor = vec3(0.0, 1.0, 1.0); // Cyan
+                        vColor = mix(customColor, activeColor, waveIntensity + activation);
+                        
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = size * (30.0 / -mvPosition.z) * (1.0 + waveIntensity * 2.0);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor;
+                    void main() {
+                        // Make it a soft circle
+                        vec2 xy = gl_PointCoord.xy - vec2(0.5);
+                        float ll = length(xy);
+                        if(ll > 0.5) discard;
+                        
+                        // Core glow
+                        float alpha = (0.5 - ll) * 2.0;
+                        gl_FragColor = vec4(vColor, alpha * 0.8);
+                    }
+                `,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            const brain = new THREE.Points(geometry, particleMaterial);
+            scene.add(brain);
+
+            // Add Synaptic Lines (Connections)
+            const lineMat = new THREE.LineBasicMaterial({
+                color: 0x00ffff,
+                transparent: true,
+                opacity: 0.05,
+                blending: THREE.AdditiveBlending
+            });
+            const lineGeo = new THREE.BufferGeometry();
+            const linePositions = [];
+            
+            // Connect nearby points to form a web
+            for(let j=0; j<particleCount; j+=4) { // Sample subset for performance
+                let p1 = new THREE.Vector3(positions[j*3], positions[j*3+1], positions[j*3+2]);
+                for(let k=j+1; k<particleCount; k+=10) {
+                    let p2 = new THREE.Vector3(positions[k*3], positions[k*3+1], positions[k*3+2]);
+                    if(p1.distanceTo(p2) < 4.0) {
+                        linePositions.push(p1.x, p1.y, p1.z);
+                        linePositions.push(p2.x, p2.y, p2.z);
+                    }
+                }
+            }
+            lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+            const connections = new THREE.LineSegments(lineGeo, lineMat);
+            scene.add(connections);
+
+            // Group to rotate everything
+            const brainGroup = new THREE.Group();
+            brainGroup.add(brain);
+            brainGroup.add(connections);
+            scene.add(brainGroup);
+
+            // Handle Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+
+            // Animation Loop
+            let clock = new THREE.Clock();
+            let waveAnimating = false;
+
+            function animate() {
+                requestAnimationFrame(animate);
+                let t = clock.getElapsedTime();
+                
+                // Slow ambient rotation
+                brainGroup.rotation.y = Math.sin(t * 0.2) * 0.3;
+                brainGroup.rotation.x = Math.cos(t * 0.1) * 0.1;
+
+                particleMaterial.uniforms.time.value = t;
+
+                if (waveAnimating) {
+                    // Propagate wave from front to back (z: 15 to -15)
+                    let wp = particleMaterial.uniforms.wavePosition.value;
+                    particleMaterial.uniforms.wavePosition.value -= 0.1; // 1/4th of original 0.4
+                    
+                    // Highlight lines slightly when wave passes
+                    connections.material.opacity = 0.05 + (particleMaterial.uniforms.waveActive.value * 0.15);
+
+                    // Update Layer Explanation Overlay based on depth (Z-axis)
+                    const bioStageEl = document.getElementById('bioStageOverlay');
+                    if (bioStageEl) {
+                        if (wp > 8) bioStageEl.innerHTML = "STEP 1: EYES (RETINA)<br><span class='text-white/40 text-[9px]'>Seeing light and colors</span>";
+                        else if (wp > 0) bioStageEl.innerHTML = "STEP 2: VISUAL CORTEX<br><span class='text-white/40 text-[9px]'>Piecing together shapes</span>";
+                        else if (wp > -8) bioStageEl.innerHTML = "STEP 3: MEMORY CENTER<br><span class='text-white/40 text-[9px]'>Recognizing the object</span>";
+                        else bioStageEl.innerHTML = "STEP 4: FRONTAL LOBE<br><span class='text-white/40 text-[9px]'>Deciding what to do</span>";
+                    }
+
+                    if (particleMaterial.uniforms.wavePosition.value < -25) {
+                        waveAnimating = false;
+                        particleMaterial.uniforms.waveActive.value = 0;
+                        connections.material.opacity = 0.05;
+                    }
+                }
+
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            // Trigger functionality
+            function trigger() {
+                const statusEl = document.getElementById('bioStatus');
+                const inputDataEl = document.getElementById('bioInputData');
+                const outputDataEl = document.getElementById('bioOutputData');
+                const bioStageEl = document.getElementById('bioStageOverlay');
+
+                if (statusEl) {
+                    statusEl.innerText = "STATUS: CORTICAL PROCESSING";
+                    statusEl.classList.add("text-cyan-400");
+                }
+                if (inputDataEl) {
+                    inputDataEl.innerHTML = generateInputMatrix();
+                    inputDataEl.classList.remove("opacity-50");
+                    inputDataEl.classList.add("opacity-100");
+                }
+                if (outputDataEl) outputDataEl.style.opacity = 0;
+                if (bioStageEl) bioStageEl.style.opacity = 1;
+                
+                // Start 3D wave
+                waveAnimating = true;
+                particleMaterial.uniforms.wavePosition.value = 15; // Start at front
+                particleMaterial.uniforms.waveActive.value = 1.0;
+
+                setTimeout(() => {
+                    if (statusEl) {
+                        statusEl.innerText = "STATUS: IDLE";
+                        statusEl.classList.remove("text-cyan-400");
+                        statusEl.classList.add("text-cyan-400/60");
+                    }
+                    if (inputDataEl) {
+                        inputDataEl.classList.remove("opacity-100");
+                        inputDataEl.classList.add("opacity-50");
+                    }
+                    if (bioStageEl) bioStageEl.style.opacity = 0;
+                    if (outputDataEl) {
+                        outputDataEl.innerHTML = "> SENSORY: Red, curved boundary<br>> MEMORY: Matches 'Apple' concept<br>> REACTION: Edible / Salivate";
+                        outputDataEl.style.opacity = 1;
+                    }
+                }, 8000); // 1/4th speed (4x original 2000ms)
+            }
+
+            return { trigger };
+        })();
+
+
+        // --- Artificial Neural Network (ANN) Visualization ---
+        const annEngine = (() => {
+            const canvas = document.getElementById('annCanvas');
+            const ctx = canvas.getContext('2d');
+            let width, height;
+            
+            // Architecture: Match the dense aesthetic from the uploaded image
+            const layerDefs = [6, 10, 10, 10, 10, 3]; 
+            const layerLabels = ["PIXELS", "LINES", "SHAPES", "PARTS", "MEANING", "GUESS"];
+            let nodes = [];
+            let signals = [];
+
+            class AnnNode {
+                constructor(x, y, layerIndex) {
+                    this.x = x;
+                    this.y = y;
+                    this.layerIndex = layerIndex;
+                    this.activation = 0;
+                    this.lastWaveId = 0;
+                }
+
+                draw() {
+                    // Outer square to match uploaded reference image
+                    ctx.beginPath();
+                    ctx.rect(this.x - 3, this.y - 3, 6, 6);
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 + this.activation})`;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    
+                    // Inner dot to match uploaded reference image
+                    ctx.beginPath();
+                    ctx.rect(this.x - 0.5, this.y - 0.5, 1, 1);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${0.2 + this.activation})`;
+                    ctx.fill();
+
+                    if (this.activation > 0) {
+                        this.activation -= 0.0075; // 1/4th of original 0.03
+                        if(this.activation < 0) this.activation = 0;
+                    }
+                    
+                    if(this.activation > 0.1) {
+                         ctx.beginPath();
+                         ctx.arc(this.x, this.y, 8 + (this.activation * 8), 0, Math.PI * 2);
+                         ctx.fillStyle = `rgba(255, 255, 255, ${this.activation * 0.1})`;
+                         ctx.fill();
+                    }
+                }
+            }
+
+            class AnnSignal {
+                constructor(startNode, targetNode, waveId) {
+                    this.start = startNode;
+                    this.target = targetNode;
+                    this.waveId = waveId;
+                    this.progress = 0;
+                    this.speed = 0.0125; // 1/4th of original 0.05
+                }
+
+                update() {
+                    this.progress += this.speed;
+                    if (this.progress >= 1) {
+                        if (this.target.lastWaveId !== this.waveId) {
+                            this.target.activation = 1;
+                            this.target.lastWaveId = this.waveId;
+                            
+                            // Trigger overlay update when wave hits a new layer
+                            updateAnnStageOverlay(this.target.layerIndex);
+
+                            const nextLayerNodes = nodes.filter(n => n.layerIndex === this.target.layerIndex + 1);
+                            nextLayerNodes.forEach(next => {
+                                signals.push(new AnnSignal(this.target, next, this.waveId));
+                            });
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+
+                draw() {
+                    const currentX = this.start.x + (this.target.x - this.start.x) * this.progress;
+                    const currentY = this.start.y + (this.target.y - this.start.y) * this.progress;
+                    
+                    ctx.beginPath();
+                    ctx.arc(currentX, currentY, 2, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(this.start.x, this.start.y);
+                    ctx.lineTo(currentX, currentY);
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${1 - this.progress})`;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
+
+            function resize() {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                width = rect.width;
+                height = rect.height;
+                canvas.width = width * window.devicePixelRatio;
+                canvas.height = height * window.devicePixelRatio;
+                ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+                initNetwork();
+            }
+
+            function initNetwork() {
+                nodes = [];
+                signals = [];
+                const paddingX = width * 0.15;
+                const paddingY = height * 0.20; // Increased padding to fit labels smoothly
+                const usableWidth = width - (paddingX * 2);
+                const usableHeight = height - (paddingY * 2);
+                
+                const layerSpacing = usableWidth / (layerDefs.length - 1);
+
+                layerDefs.forEach((nodeCount, layerIdx) => {
+                    const x = paddingX + (layerIdx * layerSpacing);
+                    const nodeSpacing = usableHeight / (nodeCount + 1);
+                    for (let i = 0; i < nodeCount; i++) {
+                        const y = paddingY + ((i + 1) * nodeSpacing);
+                        nodes.push(new AnnNode(x, y, layerIdx));
+                    }
+                });
+            }
+
+            function drawStructure() {
+                ctx.lineWidth = 0.5;
+                for (let l = 0; l < layerDefs.length - 1; l++) {
+                    const curr = nodes.filter(n => n.layerIndex === l);
+                    const next = nodes.filter(n => n.layerIndex === l + 1);
+                    curr.forEach(n1 => {
+                        next.forEach(n2 => {
+                            ctx.beginPath();
+                            ctx.moveTo(n1.x, n1.y);
+                            ctx.lineTo(n2.x, n2.y);
+                            const isActive = n1.activation > 0.2;
+                            // Faint structural lines mimicking the dark aesthetic of the uploaded image
+                            ctx.strokeStyle = isActive ? `rgba(255, 255, 255, ${n1.activation * 0.4})` : `rgba(255, 255, 255, 0.02)`;
+                            ctx.stroke();
+                        });
+                    });
+                }
+            }
+
+            // Draw level labels directly on the canvas under the nodes
+            function drawLabels() {
+                ctx.textAlign = "center";
+                ctx.font = "10px 'JetBrains Mono'";
+                
+                layerDefs.forEach((_, l) => {
+                    const layerNodes = nodes.filter(n => n.layerIndex === l);
+                    if(layerNodes.length === 0) return;
+                    const x = layerNodes[0].x;
+                    const y = layerNodes[layerNodes.length - 1].y + 35; // Place text neatly below the lowest node
+                    
+                    const maxActivation = Math.max(...layerNodes.map(n => n.activation));
+                    
+                    // Highlight text dynamically as the signal wave passes through this layer
+                    ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + maxActivation * 0.7})`;
+                    ctx.fillText(layerLabels[l], x, y);
+                });
+            }
+
+            // Function to update layer-by-layer explanation text
+            function updateAnnStageOverlay(layerIdx) {
+                const overlay = document.getElementById('annStageOverlay');
+                if (!overlay) return;
+                
+                let text = "";
+                switch(layerIdx) {
+                    case 0: text = "STEP 1: RAW DATA<br><span class='text-white/40 text-[9px]'>Reading the image pixels</span>"; break;
+                    case 1: text = "STEP 2: FINDING EDGES<br><span class='text-white/40 text-[9px]'>Looking for basic lines</span>"; break;
+                    case 2: text = "STEP 3: BUILDING SHAPES<br><span class='text-white/40 text-[9px]'>Combining lines together</span>"; break;
+                    case 3: text = "STEP 4: OBJECT PARTS<br><span class='text-white/40 text-[9px]'>Spotting complex details</span>"; break;
+                    case 4: text = "STEP 5: UNDERSTANDING<br><span class='text-white/40 text-[9px]'>Matching parts to an idea</span>"; break;
+                    case 5: text = "STEP 6: FINAL GUESS<br><span class='text-white/40 text-[9px]'>Giving probability scores</span>"; break;
+                }
+                if (text) overlay.innerHTML = text;
+            }
+
+            function trigger() {
+                const statusEl = document.getElementById('annStatus');
+                const statusElMob = document.getElementById('annStatusMobile');
+                const inputDataEl = document.getElementById('annInputData');
+                const outputDataEl = document.getElementById('annOutputData');
+                const overlayEl = document.getElementById('annStageOverlay');
+
+                const setStatus = (txt, active) => {
+                    [statusEl, statusElMob].forEach(el => {
+                        if(el) {
+                            el.innerText = txt;
+                            el.className = active ? "font-mono text-[10px] text-white mt-2" : "font-mono text-[10px] text-white/60 mt-2";
+                        }
+                    });
+                }
+                
+                setStatus("STATUS: MATMUL FORWARD PASS...", true);
+                
+                if(inputDataEl) {
+                    inputDataEl.innerHTML = generateTensorArray();
+                    inputDataEl.classList.remove("opacity-50");
+                    inputDataEl.classList.add("opacity-100");
+                }
+                if(outputDataEl) outputDataEl.style.opacity = 0;
+                if(overlayEl) {
+                    overlayEl.style.opacity = 1;
+                    updateAnnStageOverlay(0);
+                }
+
+                const waveId = Date.now();
+                const inputNodes = nodes.filter(n => n.layerIndex === 0);
+                
+                inputNodes.forEach(n => {
+                    n.activation = 1;
+                    n.lastWaveId = waveId;
+                    const nextNodes = nodes.filter(next => next.layerIndex === 1);
+                    nextNodes.forEach(target => {
+                        signals.push(new AnnSignal(n, target, waveId));
+                    });
+                });
+
+                setTimeout(() => {
+                    setStatus("STATUS: IDLE", false);
+                    if(inputDataEl) {
+                        inputDataEl.classList.remove("opacity-100");
+                        inputDataEl.classList.add("opacity-50");
+                    }
+                    if (overlayEl) overlayEl.style.opacity = 0;
+                    if(outputDataEl) {
+                        outputDataEl.innerHTML = `
+                            <div>APPLE: <span class="text-white font-bold">98.4%</span></div>
+                            <div>CHERRY: <span class="text-white/30">01.2%</span></div>
+                            <div>TOMATO: <span class="text-white/30">00.4%</span></div>
+                        `;
+                        outputDataEl.style.opacity = 1;
+                    }
+                }, 7200); // 1/4th speed (4x original 1800ms)
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, width, height);
+                drawStructure();
+                drawLabels(); // Function restored here
+                
+                for (let i = signals.length - 1; i >= 0; i--) {
+                    if (signals[i].update()) {
+                        signals.splice(i, 1);
+                    } else {
+                        signals[i].draw();
+                    }
+                }
+
+                nodes.forEach(node => node.draw());
+                requestAnimationFrame(animate);
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+            animate();
+
+            return { trigger };
+        })();
+
+        // --- Controller ---
+        document.getElementById('triggerBtn')?.addEventListener('click', (e) => {
+            if (isProcessing) return; 
+            isProcessing = true;
+
+            const btn = e.currentTarget;
+            const btnText = document.getElementById('btnText');
+            const btnInd = document.getElementById('btnIndicator');
+            const bioOutputData = document.getElementById('bioOutputData');
+            const annOutputData = document.getElementById('annOutputData');
+            
+            // Reset state texts safely
+            if (bioOutputData) bioOutputData.style.opacity = 0;
+            if (annOutputData) annOutputData.style.opacity = 0;
+
+            // Button UI state safely
+            if (btn) btn.classList.add('opacity-80', 'cursor-not-allowed');
+            if (btnInd) btnInd.classList.replace('bg-black', 'bg-cyan-400');
+            if (btnText) btnText.innerText = "PROCESSING BIO...";
+
+            // 1. Trigger Biological Engine First
+            if (typeof bioEngine3D !== 'undefined') bioEngine3D.trigger();
+
+            // 2. Trigger ANN Engine After Biological finishes (8000ms + 500ms pause)
+            setTimeout(() => {
+                if (btnInd) btnInd.classList.replace('bg-cyan-400', 'bg-white');
+                if (btnText) btnText.innerText = "PROCESSING ANN...";
+                if (typeof annEngine !== 'undefined') annEngine.trigger();
+            }, 8500);
+
+            // 3. Reset Button State After Both Finish (8500ms + 7200ms + buffer)
+            const originalText = "Show \"Apple\" Image";
+            setTimeout(() => {
+                if (btnText) btnText.innerText = originalText;
+                if (btn) btn.classList.remove('opacity-80', 'cursor-not-allowed');
+                if (btnInd) {
+                    btnInd.classList.remove('bg-white', 'bg-cyan-400', 'bg-red-500');
+                    btnInd.classList.add('bg-black');
+                }
+                isProcessing = false;
+            }, 16000); 
+        });
+    </script>
+</body>
+</html>
